@@ -10,6 +10,7 @@ import {
   resetPassword,
 } from "../controllers/authControllers.js";
 import { userAuthenticate } from "../middleware/authenticationMiddleware.js";
+import { googleTokenLogin } from "../controllers/googleTokenController.js";
 
 const userAuthRouter = express.Router();
 
@@ -19,6 +20,7 @@ userAuthRouter.post("/forgot-password", requestPasswordReset);
 userAuthRouter.post("/reset-password", resetPassword);
 
 userAuthRouter.post("/login", login); // User Login route
+userAuthRouter.post("/google/token", googleTokenLogin);
 
 userAuthRouter.post("/logout", userAuthenticate, logout); // User Logout route
 

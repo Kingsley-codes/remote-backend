@@ -26,7 +26,11 @@ export const userAuthenticate = async (
   next: NextFunction,
 ) => {
   try {
-    let token = req.cookies.user_token;
+    const authorization = req.get("authorization");
+    const bearer = authorization?.startsWith("Bearer ");
+    const token = authorization !== undefined
+      ? (bearer ? authorization.slice(7) : undefined)
+      : req.cookies?.user_token;
 
     if (!token) {
       return res.status(401).json({
@@ -40,7 +44,9 @@ export const userAuthenticate = async (
     const currentUser = await User.findOne({ _id: decoded.id, status: "active" });
     if (!currentUser) throw new Error("User not found");
     if (currentUser.sessionVersion !== decoded.sv) throw new Error("Session revoked");
-    if (!requireTrustedOrigin(req, res)) return;
+    // Explicitly supplied, verified Bearer tokens are not ambient browser
+    // credentials. Cookie-authenticated mutations still require a trusted Origin.
+    if (!bearer && !requireTrustedOrigin(req, res)) return;
 
     req.user = currentUser._id;
     return next();
