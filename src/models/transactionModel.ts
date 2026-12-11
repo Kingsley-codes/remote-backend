@@ -56,6 +56,7 @@ const transactionSchema = new Schema(
     paystackFees: { type: Number, min: 0 },
     paystackCurrency: { type: String },
     paystackStatus: { type: String },
+    paystackSettlement: { type: String, enum: ["investment", "wallet-credit"] },
     referralBonus: { type: Number, min: 0 },
     manualPaymentReference: {
       type: String,
@@ -151,6 +152,7 @@ const transactionSchema = new Schema(
         "completed",
         "refunded",
         "abandoned",
+        "reversed",
         "cancelled",
         "failed",
       ],

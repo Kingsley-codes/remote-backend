@@ -51,10 +51,6 @@ export async function verifyAdminPayment(req: Request, res: Response) {
       return res
         .status(404)
         .json({ message: "No Paystack payment record matches this reference" });
-    if (payment.status === "cancelled")
-      return res
-        .status(409)
-        .json({ message: "This payment has been cancelled" });
     const verification = await verifyTransaction(reference);
     const data = verification.data;
     if (!verification.status || !data || data.reference !== reference)
@@ -62,15 +58,37 @@ export async function verifyAdminPayment(req: Request, res: Response) {
         .status(400)
         .json({ message: "Paystack could not verify this reference" });
     if (data.status !== "success") {
-      // Save the provider's quoted amount and any returned fees without
-      // downgrading a payment settled by another verifier or webhook.
-      await Transaction.updateOne(
-        { _id: payment._id, status: { $nin: ["completed", "refunded", "cancelled"] } },
+      const statusMap = {
+        pending: "pending", ongoing: "pending", processing: "pending", queued: "pending",
+        failed: "failed", abandoned: "abandoned", reversed: "reversed",
+      } as const;
+      const providerStatus = data.status as keyof typeof statusMap;
+      const status = Object.hasOwn(statusMap, providerStatus) ? statusMap[providerStatus] : undefined;
+      if (!status) return res.status(409).json({ message: "Paystack returned an unsupported payment status. No status was changed." });
+      const settlement = payment.paystackSettlement ??
+        (payment.status === "completed" ? "investment" : payment.status === "refunded" ? "wallet-credit" : undefined);
+      const update = await Transaction.updateOne(
+        // Do not overwrite a settlement that completed while verification ran.
+        { _id: payment._id, status: payment.status },
         { $set: {
-          ...paystackAmountSnapshot(data),
-          ...(["failed", "abandoned"].includes(data.status) ? { status: data.status } : {}),
+          // Keep a settled charge's financial amounts; later pending/failed
+          // attempts must not replace its recorded actual charge with a quote.
+          ...(settlement ? { paystackStatus: data.status } : paystackAmountSnapshot(data, payment)),
+          status, ...(settlement ? { paystackSettlement: settlement } : {}),
         } },
+        { runValidators: true },
       );
+      if (update.matchedCount === 0) return res.status(409).json({
+        message: "This payment changed during verification. The list has been refreshed; verify it again to reconcile the latest status.", statusSynced: true,
+      });
+      if (payment.status !== status) {
+        await writeActorAuditSafely(req, {
+          action: "STATUS_CHANGE", entityType: "PAYMENT", entityId: String(payment._id),
+          details: `Paystack verification reconciled payment status from ${payment.status} to ${status}`,
+          changes: { before: { status: payment.status }, after: { status, paystackStatus: data.status } },
+        });
+      }
+      res.locals.auditRecorded = true;
       const messages: Record<string, string> = {
         abandoned: "Paystack reports this payment as abandoned. The payment was not completed.",
         failed: "Paystack reports this payment as failed. The payment was not completed.",
@@ -82,12 +100,12 @@ export async function verifyAdminPayment(req: Request, res: Response) {
       };
       return res.status(409).json({
         message: messages[data.status] ?? "Paystack has not confirmed this payment as successful.",
-        status: data.status,
+        status, paystackStatus: data.status, statusSynced: true,
       });
     }
     // Amount and fee validation is required before fulfilment. Unsuccessful
     // attempts can have an estimated gross amount without settled fee data.
-    const recordedGross = payment.paystackStatus === "success" && payment.paystackAmount != null
+    const recordedGross = (payment.paystackStatus === "success" || payment.paystackSettlement) && payment.paystackAmount != null
       ? Math.round(payment.paystackAmount * 100) : undefined;
     if (!matchesPaystackPaymentAmount(data, Math.round(payment.amount * 100), recordedGross))
       return res
@@ -100,7 +118,7 @@ export async function verifyAdminPayment(req: Request, res: Response) {
     if (result.payment?.status === "refunded")
       return res
         .status(409)
-        .json({ message: result.payment.settlementNote, status: "refunded" });
+        .json({ message: result.payment.settlementNote, status: "refunded", paystackStatus: "success", statusSynced: true });
     if (!result.payment || !result.investment)
       throw new Error("Payment settlement did not complete");
     await writeActorAuditSafely(req, {

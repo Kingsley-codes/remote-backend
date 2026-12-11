@@ -24,7 +24,7 @@ export async function getAdminTransactions(req: Request, res: Response) {
         "referral-reward",
         "harvest-return",
       ],
-      status: ["pending", "completed", "refunded", "cancelled", "failed", "abandoned"],
+      status: ["pending", "completed", "refunded", "cancelled", "failed", "abandoned", "reversed"],
       paymentMethod: ["card", "bank", "wallet", "manual"],
     })) {
       const value = str(req.query[key]);

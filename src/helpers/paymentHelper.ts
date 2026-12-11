@@ -63,7 +63,7 @@ export const handleChargeSuccess = async (
       const settledPayment = payment;
 
       const expectedAmount = Math.round(settledPayment.amount * 100);
-      const recordedGross = settledPayment.paystackStatus === "success" && settledPayment.paystackAmount != null
+      const recordedGross = (settledPayment.paystackStatus === "success" || settledPayment.paystackSettlement) && settledPayment.paystackAmount != null
         ? Math.round(settledPayment.paystackAmount * 100) : undefined;
       if (!matchesPaystackPaymentAmount(eventData, expectedAmount, recordedGross)) {
         throw new Error("Payment provider amount or currency mismatch");
@@ -79,15 +79,21 @@ export const handleChargeSuccess = async (
         "track.id": settledPayment.trackId,
         orderStatus: { $ne: "cancelled" },
       }).session(session);
-      if (settledPayment.status === "completed") {
+      if (settledPayment.status === "completed" || settledPayment.paystackSettlement === "investment") {
         if (!investment)
           throw new Error("Completed payment is missing its subscription");
-        if (amountsChanged) await settledPayment.save({ session });
+        const changed = amountsChanged || settledPayment.status !== "completed" || settledPayment.paystackSettlement !== "investment";
+        settledPayment.status = "completed";
+        settledPayment.paystackSettlement = "investment";
+        if (changed) await settledPayment.save({ session });
         return;
       }
 
-      if (settledPayment.status === "refunded") {
-        if (amountsChanged) await settledPayment.save({ session });
+      if (settledPayment.status === "refunded" || settledPayment.paystackSettlement === "wallet-credit") {
+        const changed = amountsChanged || settledPayment.status !== "refunded" || settledPayment.paystackSettlement !== "wallet-credit";
+        settledPayment.status = "refunded";
+        settledPayment.paystackSettlement = "wallet-credit";
+        if (changed) await settledPayment.save({ session });
         return;
       }
 
@@ -126,6 +132,7 @@ export const handleChargeSuccess = async (
           { upsert: true, session },
         );
         settledPayment.status = "refunded";
+        settledPayment.paystackSettlement = "wallet-credit";
         settledPayment.settlementNote =
           "This track is already owned or no longer available for these units. Your full payment has been credited to your wallet.";
         await settledPayment.save({ session });
@@ -213,6 +220,7 @@ export const handleChargeSuccess = async (
       );
 
       settledPayment.status = "completed";
+      settledPayment.paystackSettlement = "investment";
       await settledPayment.save({ session });
       await writeAuditLog({
         action: "PAYMENT_SETTLED",
