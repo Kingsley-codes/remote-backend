@@ -50,6 +50,12 @@ const transactionSchema = new Schema(
       type: Number,
       required: true,
     },
+    // Provider amounts are stored in naira, separately from investment principal.
+    paystackAmount: { type: Number, min: 0 },
+    paystackRequestedAmount: { type: Number, min: 0 },
+    paystackFees: { type: Number, min: 0 },
+    paystackCurrency: { type: String },
+    paystackStatus: { type: String },
     referralBonus: { type: Number, min: 0 },
     manualPaymentReference: {
       type: String,

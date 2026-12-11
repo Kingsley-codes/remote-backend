@@ -16,7 +16,7 @@ import {
   handleChargeSuccess,
 } from "../helpers/paymentHelper.js";
 import { verifyTransaction } from "../utils/paystackUtils.js";
-import { matchesPaystackPaymentAmount } from "../utils/paystackAmount.js";
+import { matchesPaystackPaymentAmount, paystackAmountSnapshot } from "../utils/paystackAmount.js";
 import { getTrackSchedule } from "../utils/investmentTracks.js";
 import { normalizeStage } from "../utils/productionStages.js";
 import { communityRoomAccessEndsAt } from "../services/communityRoomExpiryService.js";
@@ -61,25 +61,41 @@ export async function verifyAdminPayment(req: Request, res: Response) {
       return res
         .status(400)
         .json({ message: "Paystack could not verify this reference" });
-    if (!matchesPaystackPaymentAmount(data, Math.round(payment.amount * 100)))
+    if (data.status !== "success") {
+      // Save the provider's quoted amount and any returned fees without
+      // downgrading a payment settled by another verifier or webhook.
+      await Transaction.updateOne(
+        { _id: payment._id, status: { $nin: ["completed", "refunded", "cancelled"] } },
+        { $set: {
+          ...paystackAmountSnapshot(data),
+          ...(["failed", "abandoned"].includes(data.status) ? { status: data.status } : {}),
+        } },
+      );
+      const messages: Record<string, string> = {
+        abandoned: "Paystack reports this payment as abandoned. The payment was not completed.",
+        failed: "Paystack reports this payment as failed. The payment was not completed.",
+        pending: "Paystack reports this payment as pending. Payment has not been confirmed yet.",
+        ongoing: "Paystack reports this payment as ongoing. The customer has not completed payment yet.",
+        processing: "Paystack is still processing this payment. Please verify it again later.",
+        queued: "Paystack has queued this payment. Payment has not been confirmed yet.",
+        reversed: "Paystack reports this payment as reversed. It cannot be confirmed as paid.",
+      };
+      return res.status(409).json({
+        message: messages[data.status] ?? "Paystack has not confirmed this payment as successful.",
+        status: data.status,
+      });
+    }
+    // Amount and fee validation is required before fulfilment. Unsuccessful
+    // attempts can have an estimated gross amount without settled fee data.
+    const recordedGross = payment.paystackStatus === "success" && payment.paystackAmount != null
+      ? Math.round(payment.paystackAmount * 100) : undefined;
+    if (!matchesPaystackPaymentAmount(data, Math.round(payment.amount * 100), recordedGross))
       return res
         .status(409)
         .json({
           message:
             "The Paystack amount or currency does not match this payment",
         });
-    if (data.status !== "success") {
-      // Never downgrade a payment another verification or webhook has settled.
-      if (["failed", "abandoned"].includes(data.status)) {
-        await Transaction.updateOne(
-          { _id: payment._id, status: "pending" },
-          { status: data.status },
-        );
-      }
-      return res
-        .status(409)
-        .json({ message: `Paystack payment status: ${String(data.status)}` });
-    }
     const result = await handleChargeSuccess(data);
     if (result.payment?.status === "refunded")
       return res

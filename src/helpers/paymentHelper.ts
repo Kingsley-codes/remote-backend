@@ -11,7 +11,7 @@ import Transaction from "../models/transactionModel.js";
 import mongoose from "mongoose";
 import { writeAuditLog } from "../services/auditService.js";
 import { logInfo, logError } from "../utils/logger.js";
-import { matchesPaystackPaymentAmount } from "../utils/paystackAmount.js";
+import { matchesPaystackPaymentAmount, paystackAmountSnapshot } from "../utils/paystackAmount.js";
 import {
   sendInvestmentPaymentEmail,
   sendWithdrawalCompletedEmail,
@@ -63,9 +63,15 @@ export const handleChargeSuccess = async (
       const settledPayment = payment;
 
       const expectedAmount = Math.round(settledPayment.amount * 100);
-      if (!matchesPaystackPaymentAmount(eventData, expectedAmount)) {
+      const recordedGross = settledPayment.paystackStatus === "success" && settledPayment.paystackAmount != null
+        ? Math.round(settledPayment.paystackAmount * 100) : undefined;
+      if (!matchesPaystackPaymentAmount(eventData, expectedAmount, recordedGross)) {
         throw new Error("Payment provider amount or currency mismatch");
       }
+
+      const providerAmounts = paystackAmountSnapshot({ ...eventData, status: "success" }, settledPayment);
+      const amountsChanged = Object.entries(providerAmounts).some(([key, value]) => settledPayment.get(key) !== value);
+      settledPayment.set(providerAmounts);
 
       investment = await Investment.findOne({
         user: settledPayment.user,
@@ -76,10 +82,14 @@ export const handleChargeSuccess = async (
       if (settledPayment.status === "completed") {
         if (!investment)
           throw new Error("Completed payment is missing its subscription");
+        if (amountsChanged) await settledPayment.save({ session });
         return;
       }
 
-      if (settledPayment.status === "refunded") return;
+      if (settledPayment.status === "refunded") {
+        if (amountsChanged) await settledPayment.save({ session });
+        return;
+      }
 
       const units = settledPayment.units ?? Number(eventData.metadata?.units);
       if (!Number.isSafeInteger(units) || units <= 0)
