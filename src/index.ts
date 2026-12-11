@@ -33,10 +33,16 @@ try {
   void deliverWithdrawalEmails();
   setInterval(() => void deliverWithdrawalEmails(), 60_000).unref();
   setInterval(() => void closeExpiredResolvedTickets(), 60 * 60 * 1000).unref();
-  setInterval(() => void deleteExpiredNotifications(), 60 * 60 * 60 * 1000).unref();
+  setInterval(
+    () => void deleteExpiredNotifications(),
+    60 * 60 * 60 * 1000,
+  ).unref();
   // Runs once at startup and then every day. An investment is removed only
   // after its own 30-day grace period, so other active tracks still count.
-  setInterval(() => void refreshExpiredCommunityRooms(), 24 * 60 * 60 * 1000).unref();
+  setInterval(
+    () => void refreshExpiredCommunityRooms(),
+    24 * 60 * 60 * 1000,
+  ).unref();
 } catch (error) {
   logError("mongodb.connection_failed", error);
   process.exit(1);
@@ -50,11 +56,14 @@ app.get("/api", (req: Request, res: Response) => {
 const httpServer = createServer(app);
 initializeRealtime(httpServer, allowedOrigins);
 httpServer.listen(PORT, () => {
-  logInfo("server.started", { port: Number(PORT) });
+  logInfo("server.started on http://localhost:" + PORT, { port: PORT });
 });
 
 app.use((err: any, req: any, res: any, next: any) => {
-  logError("http.unhandled_error", err, { method: req.method, path: req.originalUrl });
+  logError("http.unhandled_error", err, {
+    method: req.method,
+    path: req.originalUrl,
+  });
   res.status(500).json({
     status: "error",
     message: "Internal Server Error",

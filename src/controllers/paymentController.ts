@@ -748,7 +748,17 @@ export const verifyPayment = async (
       });
     }
 
-    // •œ… Only proceed if Paystack says it's successful
+    if (transactionData.status === "abandoned") {
+      payment.status = "abandoned";
+      await payment.save();
+
+      return res.status(404).json({
+        success: false,
+        message: "Payment abandoned",
+      });
+    }
+
+    // Only proceed if Paystack says it's successful
     if (transactionData.status === "success") {
       const result = await handleChargeSuccess(transactionData);
       const settledPayment = result.payment;

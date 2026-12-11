@@ -130,11 +130,18 @@ const transactionSchema = new Schema(
     },
     paymentMethod: {
       type: String,
-      enum: ["card", "bank", "wallet"],
+      enum: ["card", "bank", "wallet", "manual"],
     },
     status: {
       type: String,
-      enum: ["pending", "completed", "refunded", "cancelled", "failed"],
+      enum: [
+        "pending",
+        "completed",
+        "refunded",
+        "abandoned",
+        "cancelled",
+        "failed",
+      ],
       default: "pending",
       index: true,
     },

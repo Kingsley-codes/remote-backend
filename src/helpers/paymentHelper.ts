@@ -51,9 +51,15 @@ export const handleChargeSuccess = async (
     await session.withTransaction(async () => {
       payment = await Transaction.findOne({
         transactionRef: eventData.reference,
-        transactionType: "investment-payment",
+        transactionType: "subscription-payment",
       }).session(session);
-      if (!payment) throw new Error("Payment record not found");
+      if (!payment) {
+        const errorMsg = `Payment record not found for reference: ${eventData.reference}`;
+        logError("payment.record_not_found", new Error(errorMsg), {
+          reference: eventData.reference,
+        });
+        throw new Error("Payment record not found");
+      }
       const settledPayment = payment;
 
       const expectedAmount = Math.round(settledPayment.amount * 100);
