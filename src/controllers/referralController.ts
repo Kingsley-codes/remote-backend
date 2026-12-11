@@ -21,7 +21,7 @@ const normalizeReferral = (referral: any) => {
 async function withRewards(referrals: any[]) {
   const rewards = await Transaction.find({ transactionType: "referral-reward", status: "completed", referredUser: { $in: referrals.map(r => r.referredUser?._id).filter(Boolean) } })
     .populate("referralRewardInvestment", "title orderID units track totalPrice orderDate")
-    .sort({ date: -1 }).lean();
+    .sort({ updatedAt: -1 }).lean();
   return referrals.map(referral => ({ ...normalizeReferral(referral), rewards: rewards
     .filter(reward => String(reward.referredUser) === String(referral.referredUser?._id) && String(reward.user) === String(referral.referrer?._id ?? referral.referrer))
     .map(reward => ({ ...reward, referralBonus: reward.referralBonus ?? (reward.units ? reward.amount / reward.units : 0) })) }));

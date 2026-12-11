@@ -65,7 +65,6 @@ export async function awardReferralCommission(
       referralBonus: investment.referralBonus ?? 50,
       paymentMethod: "wallet",
       status: "completed",
-      date: now,
     }],
     session ? { session } : {},
   );

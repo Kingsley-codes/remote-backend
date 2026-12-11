@@ -51,6 +51,12 @@ const transactionSchema = new Schema(
       required: true,
     },
     referralBonus: { type: Number, min: 0 },
+    manualPaymentReference: {
+      type: String,
+      trim: true,
+      unique: true,
+      sparse: true,
+    },
     settlementNote: { type: String },
     initiatedByAdmin: { type: Schema.Types.ObjectId, ref: "Admin" },
     adminName: { type: String },
@@ -144,10 +150,6 @@ const transactionSchema = new Schema(
       ],
       default: "pending",
       index: true,
-    },
-    date: {
-      type: Date,
-      default: Date.now,
     },
   },
   { timestamps: true },

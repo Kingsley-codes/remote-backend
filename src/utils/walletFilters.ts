@@ -2,7 +2,7 @@ export function buildWalletFilter(query: Record<string, unknown>, now = new Date
   const filter: Record<string, unknown> = {};
   const { period, type, status, startDate, endDate } = query;
   if (type) {
-    if (typeof type !== "string" || !["investment-payment", "withdrawal", "referral-reward", "harvest-return"].includes(type)) throw new Error("Invalid transaction type");
+    if (typeof type !== "string" || !["subscription-payment", "withdrawal", "referral-reward", "harvest-return"].includes(type)) throw new Error("Invalid transaction type");
     filter.transactionType = type;
   }
   if (status) {
@@ -20,9 +20,9 @@ export function buildWalletFilter(query: Record<string, unknown>, now = new Date
     if (!validDate(startDate) || !validDate(endDate) || String(startDate) > String(endDate)) throw new Error("Provide a valid start and end date");
     const end = new Date(String(endDate));
     end.setUTCDate(end.getUTCDate() + 1);
-    filter.createdAt = { $gte: new Date(String(startDate)), $lt: end };
+    filter.updatedAt = { $gte: new Date(String(startDate)), $lt: end };
     return filter;
   } else throw new Error("Invalid period");
-  filter.createdAt = { $gte: start, $lte: now };
+  filter.updatedAt = { $gte: start, $lte: now };
   return filter;
 }

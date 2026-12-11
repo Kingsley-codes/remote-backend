@@ -82,7 +82,7 @@ export const adminWithdrawBalance = async (req: Request, res: Response) => {
           amount: withdrawal.amount, reference: withdrawal.transactionID, reason: note,
           adminName: withdrawal.adminName || "Remote Agric admin",
           balanceBefore: withdrawal.walletBalanceBefore!, balanceAfter: withdrawal.walletBalanceAfter!,
-          date: withdrawal.createdAt,
+          date: withdrawal.updatedAt,
         });
         withdrawal.withdrawalEmailStatus = "sent";
       } catch (error) {

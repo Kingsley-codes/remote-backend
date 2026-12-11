@@ -203,9 +203,6 @@ export const handleChargeSuccess = async (
       );
 
       settledPayment.status = "completed";
-      settledPayment.date = eventData.paid_at
-        ? new Date(eventData.paid_at)
-        : new Date();
       await settledPayment.save({ session });
       await writeAuditLog({
         action: "PAYMENT_SETTLED",

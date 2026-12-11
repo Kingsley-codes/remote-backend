@@ -1,6 +1,6 @@
 import { Schema, model } from "mongoose";
 
-export type EmailOtpPurpose = "signup" | "password-reset" | "bank-account";
+export type EmailOtpPurpose = "signup" | "password-reset" | "bank-account" | "admin-manual-payment";
 
 const emailOtpSchema = new Schema(
   {
@@ -8,7 +8,7 @@ const emailOtpSchema = new Schema(
     userId: { type: String },
     purpose: {
       type: String,
-      enum: ["signup", "password-reset", "bank-account"],
+      enum: ["signup", "password-reset", "bank-account", "admin-manual-payment"],
       required: true,
       index: true,
     },

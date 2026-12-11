@@ -19,13 +19,13 @@ export async function getAdminTransactions(req: Request, res: Response) {
     const filter: FilterQuery<typeof Transaction.prototype> = {};
     for (const [key, allowed] of Object.entries({
       transactionType: [
-        "investment-payment",
+        "subscription-payment",
         "withdrawal",
         "referral-reward",
         "harvest-return",
       ],
-      status: ["pending", "completed", "refunded", "cancelled", "failed"],
-      paymentMethod: ["card", "bank", "wallet"],
+      status: ["pending", "completed", "refunded", "cancelled", "failed", "abandoned"],
+      paymentMethod: ["card", "bank", "wallet", "manual"],
     })) {
       const value = str(req.query[key]);
       if (value && value !== "all") {
@@ -34,15 +34,17 @@ export async function getAdminTransactions(req: Request, res: Response) {
         filter[key] = value;
       }
     }
+    if (req.adminRole !== "super-admin") {
+      if (filter.paymentMethod === "manual") return res.status(403).json({ message: "Super admin access required" });
+      if (!filter.paymentMethod) filter.paymentMethod = { $ne: "manual" };
+    }
     try {
-      Object.assign(
-        filter,
-        withdrawalPeriod(
-          str(req.query.period),
-          str(req.query.startDate),
-          str(req.query.endDate),
-        ),
+      const period = withdrawalPeriod(
+        str(req.query.period),
+        str(req.query.startDate),
+        str(req.query.endDate),
       );
+      if (period.createdAt) filter.updatedAt = period.createdAt;
     } catch (error) {
       return res
         .status(400)
@@ -99,7 +101,7 @@ export async function getAdminTransactions(req: Request, res: Response) {
     const [data, total, produces] = await Promise.all([
       Transaction.find(filter)
         .select(
-          "transactionID transactionType amount currency status createdAt paymentMethod user userEmail produce referralRewardInvestment",
+          "transactionID transactionType amount currency status updatedAt paymentMethod user userEmail produce referralRewardInvestment",
         )
         .populate("user", personFields)
         .populate("produce", "produceName title")
@@ -108,7 +110,7 @@ export async function getAdminTransactions(req: Request, res: Response) {
           select: "produce",
           populate: { path: "produce", select: "produceName title" },
         })
-        .sort({ createdAt: -1, _id: -1 })
+        .sort({ updatedAt: -1, _id: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
         .lean(),
@@ -146,7 +148,7 @@ export async function getAdminTransactionDetails(req: Request, res: Response) {
         populate: { path: "produce", select: "produceName title produceID" },
       })
       .lean();
-    if (!transaction)
+    if (!transaction || (transaction.paymentMethod === "manual" && req.adminRole !== "super-admin"))
       return res.status(404).json({ message: "Transaction not found" });
     const produce = transaction.produce as unknown as {
       _id: mongoose.Types.ObjectId;
@@ -159,7 +161,10 @@ export async function getAdminTransactionDetails(req: Request, res: Response) {
     } | null;
     const investment =
       transaction.transactionType === "subscription-payment"
-        ? await Investment.findOne({ payment: String(transaction._id) })
+        ? await Investment.findOne({
+            user: transaction.user?._id, produce: produce?._id,
+            "track.id": transaction.trackId, orderStatus: { $ne: "cancelled" },
+          })
             .select(investmentFields)
             .lean()
         : transaction.transactionType === "harvest-return" &&
@@ -168,9 +173,10 @@ export async function getAdminTransactionDetails(req: Request, res: Response) {
           ? await Investment.findOne({
               user: transaction.user?._id,
               produce: produce?._id,
-              cashReturnApprovedAt: transaction.date,
+              cashReturnApprovedAt: { $lte: transaction.createdAt },
               cashReturnAmount: transaction.amount,
             })
+              .sort({ cashReturnApprovedAt: -1 })
               .select(investmentFields)
               .lean()
           : null;
@@ -179,7 +185,7 @@ export async function getAdminTransactionDetails(req: Request, res: Response) {
     );
     return res.json({
       success: true,
-      data: { ...transaction, investment, ...(track ? { track } : {}) },
+      data: { ...transaction, investment, trackName: track?.name ?? investment?.track?.name },
     });
   } catch (error) {
     logError("admin.transaction_details_failed", error);

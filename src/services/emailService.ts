@@ -2,7 +2,7 @@ import { google } from "googleapis";
 import { logError } from "../utils/logger.js";
 
 import { buildEmailMessage, type EmailInput, type EmailAttachment } from "../utils/emailMessage.js";
-type OtpEmailPurpose = "signup" | "password-reset" | "bank-account";
+type OtpEmailPurpose = "signup" | "password-reset" | "bank-account" | "admin-manual-payment";
 
 const escapeHtml = (value: string) =>
   value.replace(/[&<>'\"]/g, (character) => ({
@@ -46,6 +46,7 @@ const emailShell = (heading: string, body: string) =>
 
 export async function sendOtpEmail(to: string, code: string, purpose: OtpEmailPurpose) {
   const details: Record<OtpEmailPurpose, { heading: string; action: string }> = {
+    "admin-manual-payment": { heading: "Confirm manual payment", action: "record your manual payment and confirm the investment" },
     signup: { heading: "Verify your email", action: "finish creating your account" },
     "password-reset": { heading: "Reset your password", action: "reset your password" },
     "bank-account": { heading: "Confirm your withdrawal account", action: "link your withdrawal account" },

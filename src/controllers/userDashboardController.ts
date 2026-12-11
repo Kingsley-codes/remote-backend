@@ -140,7 +140,7 @@ export const getUserTransactionHistory = async (
     const [transactions, total] = await Promise.all([
       Transaction.find(filter)
         .populate("produce", "produceName title")
-        .sort({ createdAt: -1 })
+        .sort({ updatedAt: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
         .lean(),
@@ -169,7 +169,7 @@ export const getUserTransactionHistory = async (
               direction: "debit" as const,
               status: transaction.status,
               paymentMethod: transaction.paymentMethod,
-              createdAt: transaction.createdAt,
+              updatedAt: transaction.updatedAt,
             };
 
           case "withdrawal":
@@ -189,7 +189,7 @@ export const getUserTransactionHistory = async (
               currency: transaction.currency,
               direction: "debit" as const,
               status: transaction.status,
-              createdAt: transaction.createdAt,
+              updatedAt: transaction.updatedAt,
             };
 
           case "referral-reward":
@@ -206,7 +206,7 @@ export const getUserTransactionHistory = async (
               currency: transaction.currency,
               direction: "credit" as const,
               status: transaction.status,
-              createdAt: transaction.createdAt,
+              updatedAt: transaction.updatedAt,
             };
 
           case "harvest-return":
@@ -221,7 +221,7 @@ export const getUserTransactionHistory = async (
               currency: transaction.currency,
               direction: "credit" as const,
               status: transaction.status,
-              createdAt: transaction.createdAt,
+              updatedAt: transaction.updatedAt,
             };
 
           default:

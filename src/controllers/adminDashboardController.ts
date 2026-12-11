@@ -768,7 +768,6 @@ export const approveCashHarvestReturn = async (req: Request, res: Response) => {
             amount: cashReturnAmount,
             currency: "NGN",
             status: "completed",
-            date: now,
           },
         ],
         { session },
@@ -840,7 +839,7 @@ export const getAllPayments = async (req: Request, res: Response) => {
 
     // Always fetch investment payments only
     const filter: any = {
-      transactionType: "investment-payment",
+      transactionType: "subscription-payment",
       ...buildDateFilter({
         date: asString(date),
         startDate: asString(startDate),
@@ -864,7 +863,7 @@ export const getAllPayments = async (req: Request, res: Response) => {
     }
 
     // Filter by payment method
-    const validPaymentMethods = ["card", "bank", "wallet"];
+    const validPaymentMethods = req.adminRole === "super-admin" ? ["card", "bank", "wallet", "manual"] : ["card", "bank", "wallet"];
 
     const paymentMethodValue = asString(paymentMethod);
 
@@ -874,6 +873,8 @@ export const getAllPayments = async (req: Request, res: Response) => {
     ) {
       filter.paymentMethod = paymentMethodValue;
     }
+
+    if (req.adminRole !== "super-admin" && !filter.paymentMethod) filter.paymentMethod = { $ne: "manual" };
 
     // Search users
     const searchTerm = safeSearchPattern(asString(q));
